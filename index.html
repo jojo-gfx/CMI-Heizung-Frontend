@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Heizung Dashboard – Start</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:"Segoe UI",system-ui,sans-serif;background:#0b0e14;color:#e8ecf4;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+    .box{max-width:620px;width:100%;background:#151a26;border:1px solid #232b3d;border-radius:16px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.3);}
+    h1{font-size:1.3rem;margin-bottom:6px;}
+    .sub{color:#9aa5ba;font-size:.85rem;margin-bottom:18px;}
+    .step{display:flex;gap:12px;margin:14px 0;padding:12px;border:1px solid #232b3d;border-radius:12px;background:#11151f;}
+    .num{width:28px;height:28px;border-radius:50%;background:#1e2a3a;color:#5eead4;display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0;}
+    .step-body{flex:1;}
+    .step-body b{display:block;margin-bottom:4px;}
+    .step-body p{color:#9aa5ba;font-size:.85rem;margin:4px 0;}
+    .btn{display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #232b3d;background:#1e2a3a;color:#e8ecf4;cursor:pointer;font-size:.85rem;text-decoration:none;margin:4px 4px 0 0;}
+    .btn:hover{border-color:#818cf8;}
+    .btn.primary{background:#1b3a32;border-color:#5eead4;}
+    code{display:block;background:#0b0e14;border:1px solid #232b3d;padding:8px;border-radius:8px;font-size:.75rem;font-family:ui-monospace,Consolas,monospace;word-break:break-all;margin:6px 0;}
+    .note{color:#9aa5ba;font-size:.75rem;margin-top:12px;}
+  </style>
+</head>
+<body>
+<div class="box">
+  <h1>🔥 Heizung Dashboard</h1>
+  <p class="sub">Drei Schritte – dann läuft das Dashboard mit Live-Daten.</p>
+  <p style="color:#fca5a5;font-size:.8rem;margin-top:8px;">⚠️ Wichtig: Das Dashboard (Code/Konsole/Tampermonkey) läuft auf der <b>Geräteseite</b> (Schritt 2), nicht auf dieser Startseite!</p>
+<p class="note">🔧 <b>Aktueller Stand: Version 9.16</b> (Userscript) – mit Vollbild-Schalter (oben rechts neben „CGI anzeigen“), Flächenfüllung zwischen Max. und „Energiegehalt Speicher“ (#5a1e06) sowie Energiegehalt-Formel max + ((min-20)/4).</p>
+
+  <div class="step">
+    <div class="num">1</div>
+    <div class="step-body">
+      <b>Login-Seite öffnen</b>
+      <p>Einloggen bei der Heizungssteuerung.</p>
+      <a class="btn primary" href="https://cmi.ta.co.at/" target="_blank" rel="noopener">Login öffnen</a>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">2</div>
+    <div class="step-body">
+      <b>CMI-Geräteseite öffnen</b>
+      <p>Die Seite mit den Messwerten (pos0 = max, pos1 = min).</p>
+      <a class="btn primary" href="https://cmi035781.cmi.ta.co.at/webi/schematic_files/2.cgi" target="_blank" rel="noopener">Geräteseite öffnen</a>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">3</div>
+    <div class="step-body">
+      <b>Automatisch (empfohlen): Tampermonkey</b>
+      <p>Einmal installieren – danach startet das Dashboard <b>automatisch</b> auf der Geräteseite. Kein Code-Einfügen, kein Lesezeichen nötig.</p>
+      <ol style="margin:6px 0 8px 18px;color:#9aa5ba;font-size:.85rem;line-height:1.7;">
+        <li>Tampermonkey installieren: <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener" style="color:var(--accent2);">tampermonkey.net</a></li>
+        <li>Das Userscript in <b>neuen Tabs</b> öffnen – Tampermonkey erkennt sie automatisch und bietet die Installation an:</li>
+      </ol>
+      <div>
+        <a class="btn primary" href="heizung-dashboard.user.js" target="_blank" rel="noopener">📄 heizung-dashboard.user.js öffnen (Haupt-Dashboard)</a>
+      </div>
+      <p style="font-size:.8rem;margin-top:8px;">In Tampermonkey: Script wird automatisch erkannt → „Installieren" klicken. Dann Geräteseite neu laden.</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">3b</div>
+    <div class="step-body">
+      <b>Alternativ: Lesezeichen (Bookmarklet)</b>
+      <p>Nur falls Tampermonkey nicht möglich. Lesezeichen anlegen mit dieser URL:</p>
+      <code id="bm">javascript:(function(){var s=document.createElement('script');s.src='http://localhost:8080/heizung-ki-beam/config.js';document.head.appendChild(s);var s2=document.createElement('script');s2.src='http://localhost:8080/heizung-ki-beam/bookmarklet.js';document.head.appendChild(s2);})();</code>
+      <div>
+        <button class="btn" onclick="copyBm()">📋 Code kopieren</button>
+      </div>
+      <p style="font-size:.75rem;color:#fca5a5;margin-top:6px;">⚠️ Hinweis: Der Browser blockiert möglicherweise das Laden des externen Scripts (Mixed Content). Falls nichts passiert, Tampermonkey (3) nutzen.</p>
+    </div>
+  </div>
+
+  <p class="note">Tipp: Tampermonkey (einmalig installieren) startet das Dashboard automatisch auf der Geräteseite – ohne Code einfügen.</p>
+    <p class="note">📊 <b>Live-Anzeige (nur aus SQLite, kein Login):</b> <a href="viewer.html" style="color:var(--accent2);">viewer.html</a> – für beliebige Browser/Geräte, liest nur aus data/history.db (SQLite).</p>
+  <p class="note">💾 <b>Datenhaltung:</b> Rein SQLite (data/history.db). Kein JSON/YAML-Zwischenspeicher. Tampermonkey-Script schreibt via GM_xmlhttpRequest, Dashboard/Viewer lesen via PHP.</p>
+</div>
+<script>
+function copyBm() {
+  const t = document.getElementById("bm").textContent;
+  navigator.clipboard.writeText(t).then(() => alert("Code kopiert!")).catch(() => prompt("Code kopieren:", t));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Heizung & Wärmepumpe – Live-Anzeige (aus SQLite)</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+  <script src="config.js"></script>
+  <style>
+    :root { --bg:#0b0e14; --bg-soft:#11151f; --card:#151a26; --border:#232b3d; --text:#e8ecf4; --text-dim:#9aa5ba; --accent:#5eead4; --accent-2:#818cf8; --warm:#fb923c; --cool:#38bdf8; --gray:#9aa5ba; --red:#f87171; --radius:16px; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(1200px 600px at 80% -10%,#16202f 0%,var(--bg) 55%); color:var(--text); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; }
+    .container { max-width:1100px; margin:0 auto; padding:0 20px; }
+    header.app-header { padding:28px 0 12px; border-bottom:1px solid var(--border); background:rgba(11,14,20,.7); backdrop-filter:blur(8px); }
+    .header-inner { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+    h1 { font-size:1.5rem; margin:0; letter-spacing:-.02em; }
+    .subtitle { color:var(--text-dim); margin:4px 0 0; font-size:.9rem; }
+    .status-pill { display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:999px; border:1px solid var(--border); background:var(--bg-soft); font-size:.85rem; color:var(--text-dim); }
+    .status-pill .dot { width:8px; height:8px; border-radius:50%; background:#4ade80; box-shadow:0 0 8px #4ade80; }
+    main { padding:28px 0 60px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:20px 22px 16px; box-shadow:0 10px 30px rgba(0,0,0,.25); margin-bottom:18px; }
+    .card-header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+    .card-header h2 { margin:0; font-size:1.2rem; }
+    .card-header .meta { color:var(--text-dim); font-size:.82rem; font-family:ui-monospace,Consolas,monospace; }
+    .chart-wrap { position:relative; height:420px; }
+    .info-row { display:flex; gap:16px; flex-wrap:wrap; margin-top:14px; color:var(--text-dim); font-size:.82rem; }
+    .info-row .item { display:flex; align-items:center; gap:6px; }
+    .info-row .item strong { color:var(--text); font-weight:600; }
+    .legend { display:flex; gap:18px; margin-top:10px; font-size:.85rem; flex-wrap:wrap; }
+    .legend .swatch { display:inline-block; width:14px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle; }
+    footer { border-top:1px solid var(--border); padding:16px 0 28px; color:var(--text-dim); font-size:.8rem; }
+    .valcard { flex:1; min-width:140px; background:var(--bg-soft); border:1px solid var(--border); border-radius:12px; padding:12px 16px; }
+    .valcard .lbl { font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; color:var(--text-dim); }
+    .valcard .num { font-size:2rem; font-weight:700; font-family:ui-monospace,Consolas,monospace; }
+    .valcard .unit { font-size:.8rem; color:var(--text-dim); }
+    @media (max-width:640px){ .chart-wrap{height:300px;} }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div>
+        <h1>🔥 Heizung & Wärmepumpe</h1>
+        <p class="subtitle">Live-Anzeige aus SQLite (kein Login nötig)</p>
+      </div>
+      <div class="status-pill"><span class="dot"></span><span id="status-text">Lade…</span></div>
+    </div>
+  </header>
+  <main>
+    <div class="container">
+      <div class="card">
+        <div class="card-header">
+          <h2>Speichertemperatur (min / max) – 24 h</h2>
+          <span class="meta" id="meta-info">–</span>
+        </div>
+        <div style="display:flex;gap:24px;margin-bottom:14px;flex-wrap:wrap;">
+          <div class="valcard"><div class="lbl">Min. Speichertemp.</div><div class="num" id="cur-min" style="color:var(--cool);">–</div><div class="unit">°C</div></div>
+          <div class="valcard"><div class="lbl">Max. Speichertemp.</div><div class="num" id="cur-max" style="color:var(--warm);">–</div><div class="unit">°C</div></div>
+          <div class="valcard"><div class="lbl">Außentemperatur</div><div class="num" id="cur-outdoor" style="color:var(--gray);">–</div><div class="unit">°C</div></div>
+          <div class="valcard"><div class="lbl">WP-Aktivität</div><div class="num" id="cur-act" style="color:var(--red);">–</div><div class="unit">%</div></div>
+        </div>
+        <div class="chart-wrap"><canvas id="tempChart"></canvas></div>
+        <div class="legend">
+          <span><span class="swatch" style="background:#38bdf8"></span>Min. Speichertemperatur</span>
+          <span><span class="swatch" style="background:#fb923c"></span>Max. Speichertemperatur</span>
+          <span><span class="swatch" style="background:#f87171"></span>WP-Aktivität (%)</span>
+          <span><span class="swatch" style="background:#9aa5ba"></span>Außentemperatur (°C)</span>
+        </div>
+        <div class="info-row">
+          <div class="item">Aktualisierung alle <strong>60 s</strong></div>
+          <div class="item">Datenpunkte: <strong id="point-count">0</strong></div>
+          <div class="item">Letzte Aktualisierung: <strong id="last-update">–</strong></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Heizung Vorlauf / Rücklauf – 24 h</h2>
+        </div>
+        <div style="display:flex;gap:24px;margin-bottom:14px;flex-wrap:wrap;">
+          <div class="valcard"><div class="lbl">Heizung Vorlauf</div><div class="num" id="cur-vorlauf" style="color:#fb923c;">–</div><div class="unit">°C</div></div>
+          <div class="valcard"><div class="lbl">Heizung Rücklauf</div><div class="num" id="cur-ruecklauf" style="color:#38bdf8;">–</div><div class="unit">°C</div></div>
+        </div>
+        <div class="chart-wrap"><canvas id="heatingChart"></canvas></div>
+        <div class="legend">
+          <span><span class="swatch" style="background:#fb923c"></span>Heizung Vorlauf (°C)</span>
+          <span><span class="swatch" style="background:#38bdf8"></span>Heizung Rücklauf (°C)</span>
+          <span><span class="swatch" style="background:#9aa5ba"></span>Außentemp. (°C)</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Solltemperatur (gültig, 24 h)</h2>
+        </div>
+        <div class="chart-wrap"><canvas id="settempChart"></canvas></div>
+      </div>
+    </div>
+  </main>
+  <footer><div class="container">Datenquelle: data/history.db (SQLite, aus Logging-Browser) · Verlauf 24 h · <a href="index.html" style="color:var(--accent-2);">← Startseite</a></div></footer>
+
+  <script>
+    let history = [];
+    let chart = null;
+    let heatingChart = null;
+    let setTempChart = null;
+
+    function loadHistory() {
+      return fetch(LOAD_HISTORY_URL, { cache: "no-store" })
+        .then((r) => r.ok ? r.json() : [])
+        .then((arr) => {
+          if (!Array.isArray(arr)) return [];
+          const cutoff = Date.now() - MAX_AGE;
+          return arr.filter((p) => p && typeof p.t === "number" && p.t >= cutoff);
+        })
+        .catch(() => []);
+    }
+  async function fetchSetTemps() {
+    try {
+      const res = await fetch(SET_TEMP_URL, { cache: "no-store", credentials: "include" });
+      if (!res.ok) return { setWinter: null, setSummer: null, setTempIntervals: [] };
+      const raw = await res.text();
+      const doc = new DOMParser().parseFromString(raw, "text/html");
+      const numOf = (id) => { const el = doc.getElementById(id); const t = el ? (el.textContent || "").trim() : ""; const m = t.match(/-?\d+(?:[.,]\d+)?/); return m ? parseFloat(m[0].replace(",", ".")) : null; };
+      const setWinter = numOf(VALUE_IDS.setWinter);
+      const setSummer = numOf(VALUE_IDS.setSummer);
+      const setTempIntervals = readSetTempIntervals(doc);
+      return { setWinter: setWinter, setSummer: setSummer, setTempIntervals: setTempIntervals };
+    } catch (e) {
+      return { setWinter: null, setSummer: null, setTempIntervals: [] };
+    }
+  }
+  const outdoorLabelPlugin = {
+    id: "outdoorLabel",
+    afterDraw: function (chart) {
+      const ds = chart.data.datasets[4];
+      if (!ds) return;
+      const meta = chart.getDatasetMeta(4);
+      const ctx = chart.ctx;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      let firstIdx = -1;
+      ds.data.forEach(function (pt, i) { if (firstIdx === -1 && pt && pt.y !== null && pt.y !== undefined) firstIdx = i; });
+      ds.data.forEach(function (pt, i) {
+        if (!pt || pt.y === null || pt.y === undefined) return;
+        const p = meta.data[i];
+        if (!p) return;
+        const isHourly = (new Date(pt.x).getMinutes() === 0);
+        if (i !== firstIdx && !isHourly) return;
+        const txt = Number(pt.y).toFixed(1) + "\u00b0";
+        const tx = p.x - 6;
+        const ty = p.y + 18;
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#e8ecf4";
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.fillText(txt, tx, ty);
+      });
+      ctx.restore();
+    }
+  };
+  function prepareChartData(getValue) {
+    const sorted = [...history].sort((a, b) => a.t - b.t);
+    const result = [];
+    const GAP_MS = 180000;
+    for (let i = 0; i < sorted.length; i++) {
+      const p = sorted[i];
+      const val = getValue(p);
+      result.push({ x: p.t, y: (val != null ? val : null) });
+      if (i < sorted.length - 1) {
+        const next = sorted[i + 1];
+        if (next.t - sorted[i].t > GAP_MS) {
+          result.push({ x: (sorted[i].t + next.t) / 2, y: null });
+        }
+      }
+    }
+    return result;
+  }
+  function buildEnergyData() {
+    const sorted = [...history].sort((a, b) => a.t - b.t);
+    const result = [];
+    const GAP_MS = 180000;
+    for (let i = 0; i < sorted.length; i++) {
+      const p = sorted[i];
+      const minV = (p && p.min != null) ? p.min : null;
+      const maxV = (p && p.max != null) ? p.max : null;
+      const y = (minV != null && maxV != null) ? (maxV + ((minV - 20) / 4)) : null;
+      result.push({ x: p.t, y: y });
+      if (i < sorted.length - 1) {
+        const next = sorted[i + 1];
+        if (next.t - sorted[i].t > GAP_MS) {
+          result.push({ x: (sorted[i].t + next.t) / 2, y: null });
+        }
+      }
+    }
+    return result;
+  }
+  const energyFillPlugin = {
+    id: "energyFill",
+    beforeDatasetsDraw: function (chart) {
+      const energyData = chart.data.datasets[2] ? chart.data.datasets[2].data : null;
+      const maxData = chart.data.datasets[1] ? chart.data.datasets[1].data : null;
+      const yScale = chart.scales["y1"];
+      const xScale = chart.scales["x"];
+      const area = chart.chartArea;
+      if (!energyData || !maxData || !yScale || !xScale || !area) { return; }
+      const ctx = chart.ctx;
+      for (let i = 0; i < energyData.length; i++) {
+        const e = energyData[i];
+        const m = maxData[i];
+        if (e && e.y != null && m && m.y != null) {
+          const x = xScale.getPixelForValue(e.x);
+          const yE = yScale.getPixelForValue(e.y);
+          const yM = yScale.getPixelForValue(m.y);
+          const yTop = Math.max(yE, yM);
+          const yBot = Math.min(yE, yM);
+          if (yTop > yBot) {
+            ctx.save();
+            ctx.strokeStyle = "#5a1e06";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x, yBot);
+            ctx.lineTo(x, yTop);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+    }
+  };
+  function buildChart() {
+    const ctx = document.getElementById("tempChart").getContext("2d");
+    if (chart) chart.destroy();
+    const now = Date.now();
+    const minTime = now - MAX_AGE;
+    chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        datasets: [
+          { label: "Min (°C)", data: prepareChartData(p => p.min), borderColor: "#163553", borderWidth: 2, tension: 0.35, pointRadius: 0, pointHoverRadius: 4, fill: false, spanGaps: false, yAxisID: "y1", order: 1 },
+          { label: "Max (°C)", data: prepareChartData(p => p.max), borderColor: "#fb923c", borderWidth: 2, tension: 0.35, pointRadius: 0, pointHoverRadius: 4, fill: false, spanGaps: false, yAxisID: "y1" },
+          { label: "Energiegehalt Speicher", data: buildEnergyData(), borderColor: "#c2410c", borderWidth: 2, tension: 0.35, pointRadius: 0, pointHoverRadius: 4, fill: false, spanGaps: false, yAxisID: "y1" },
+          { label: "WP-Aktivität (%)", data: prepareChartData(p => p.activity), borderColor: "#f87171", borderWidth: 2, tension: 0.35, pointRadius: 0, pointHoverRadius: 4, fill: false, spanGaps: false, yAxisID: "y" },
+          { label: "Außentemp. (°C)", data: prepareChartData(p => (p && p.outdoor != null ? p.outdoor : null)), borderColor: "#9aa5ba", borderWidth: 2, tension: 0.35, pointRadius: 0, pointHoverRadius: 4, fill: false, spanGaps: false, yAxisID: "y2" }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: { type: "time", min: minTime, max: now, time: { unit: "hour", displayFormats: { hour: "HH:mm" }, tooltipFormat: "HH:mm:ss" }, ticks: { color: "#9aa5ba", maxTicksLimit: 13, autoSkip: true }, grid: { color: "rgba(35,43,61,.6)" }, title: { display: true, text: "Uhrzeit (letzte 24 h)", color: "#9aa5ba" } },
+          y: { type: "linear", position: "left", min: 0, max: 100, title: { display: true, text: "Aktivität (%)", color: "#f87171" }, ticks: { color: "#f87171", stepSize: 20 }, grid: { color: "rgba(35,43,61,.6)" } },
+          y1: { type: "linear", position: "right", title: { display: true, text: "Kesseltemperatur (°C)", color: "#9aa5ba" }, ticks: { color: "#9aa5ba" }, grid: { drawOnChartArea: false }, min: 20, max: 60 },
+          y2: { type: "linear", position: "right", min: -20, max: 50, display: true, ticks: { display: false }, title: { display: false }, grid: { drawOnChartArea: false } }
+        },
+        plugins: { legend: { labels: { color: "#9aa5ba", boxWidth: 12 } }, tooltip: { itemSort: (a, b) => b.datasetIndex - a.datasetIndex } }
+      },
+      plugins: [outdoorLabelPlugin, energyFillPlugin]
+    });
+  }
+  function buildHeatingChart() {
+    const canvas = document.getElementById("heatingChart");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (heatingChart) heatingChart.destroy();
+    const now = Date.now();
+    const minTime = now - MAX_AGE;
+    const heatingData = (key) => {
+      const sorted = [...history].sort((a, b) => a.t - b.t);
+      const result = [];
+      const GAP_MS = 300000;
+      for (let i = 0; i < sorted.length; i++) {
+        const p = sorted[i];
+        const val = p[key];
+        result.push({ x: p.t, y: (val != null ? val : null) });
+        if (i < sorted.length - 1) {
+          const next = sorted[i + 1];
+          if (next.t - p.t > GAP_MS) {
+            result.push({ x: (p.t + next.t) / 2, y: null });
+          }
+        }
+      }
+      return result;
+    };
+    const outdoorHeatingData = () => {
+      const sorted = [...history].sort((a, b) => a.t - b.t);
+      const result = [];
+      const GAP_MS = 300000;
+      for (let i = 0; i < sorted.length; i++) {
+        const p = sorted[i];
+        const val = (p && p.outdoor != null ? p.outdoor : null);
+        result.push({ x: p.t, y: val });
+        if (i < sorted.length - 1) {
+          const next = sorted[i + 1];
+          if (next.t - p.t > GAP_MS) {
+            result.push({ x: (p.t + next.t) / 2, y: null });
+          }
+        }
+      }
+      return result;
+    };
+    heatingChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        datasets: [
+          { label: "Heizung Vorlauf (°C)", data: heatingData("vorlauf"), borderColor: "#fb923c", borderWidth: 2, tension: 0.35, pointRadius: 0, pointHoverRadius: 4, fill: false, spanGaps: false, yAxisID: "y" },
+          { label: "Heizung Rücklauf (°C)", data: heatingData("ruecklauf"), borderColor: "#38bdf8", borderWidth: 2, tension: 0.35, pointRadius: 0, pointHoverRadius: 4, fill: false, spanGaps: false, yAxisID: "y" },
+          { label: "Außentemp. (°C)", data: outdoorHeatingData(), borderColor: "#9aa5ba", borderWidth: 2, tension: 0.35, pointRadius: 0, pointHoverRadius: 4, fill: false, spanGaps: false, yAxisID: "y2" }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: { type: "time", min: minTime, max: now, time: { unit: "hour", displayFormats: { hour: "HH:mm" }, tooltipFormat: "HH:mm:ss" }, ticks: { color: "#9aa5ba", maxTicksLimit: 13, autoSkip: true }, grid: { color: "rgba(35,43,61,.6)" }, title: { display: true, text: "Uhrzeit (letzte 24 h)", color: "#9aa5ba" } },
+          y: { type: "linear", position: "left", title: { display: true, text: "Temperatur (°C)", color: "#9aa5ba" }, ticks: { color: "#9aa5ba" }, grid: { color: "rgba(35,43,61,.6)" }, min: 20, max: 40 },
+          y2: { type: "linear", position: "right", min: -20, max: 45, title: { display: true, text: "Außentemp. (°C)", color: "#9aa5ba" }, ticks: { color: "#9aa5ba", stepSize: 10 }, grid: { drawOnChartArea: false } }
+        },
+        plugins: { legend: { labels: { color: "#9aa5ba", boxWidth: 12 } }, tooltip: { itemSort: (a, b) => b.datasetIndex - a.datasetIndex } }
+      }
+    });
+  }
+  function readSetTempIntervals(doc) {
+    const intervals = [null, null];
+    if (!doc || typeof doc.querySelectorAll !== "function") { return intervals; }
+    const timeItems = [];
+    const tempItems = [];
+    let sawTime = false;
+    const nodes = doc.querySelectorAll(".changex2, [adresse]");
+    nodes.forEach(function (el) {
+      const txt = (el.textContent || "").trim();
+      const times = txt.match(/[0-9]{1,2}:[0-9]{2}/g) || [];
+      let startMin = null, endMin = null;
+      if (times.length > 0) {
+        const p = times[0].split(":").map(Number); startMin = p[0] * 60 + p[1];
+        if (times.length > 1) { const q = times[times.length - 1].split(":").map(Number); endMin = q[0] * 60 + q[1]; }
+        sawTime = true;
+        timeItems.push({ startMin: startMin, endMin: endMin, order: timeItems.length });
+      }
+      const nums = txt.match(/[0-9]+(?:[.,][0-9]+)?/g) || [];
+      let temp = null;
+      for (let k = nums.length - 1; k >= 0; k--) { const n2 = parseFloat(nums[k].replace(",", ".")); if (!isNaN(n2) && n2 > 5 && n2 < 90) { temp = n2; break; } }
+      if (temp != null && times.length === 0) {
+        if (!sawTime) { return; }
+        tempItems.push({ temp: temp, order: tempItems.length });
+      }
+    });
+    if (timeItems.length < 2) { return intervals; }
+    const sorted = timeItems.slice().sort(function (a, b) { return a.startMin - b.startMin; });
+    const rawIntervals = [];
+    for (let i = 0; i + 1 < sorted.length; i += 2) {
+      rawIntervals.push({ startMin: sorted[i].startMin, endMin: (sorted[i].endMin != null ? sorted[i].endMin : sorted[i + 1].startMin), temp: null });
+    }
+    for (let i = 0; i < rawIntervals.length && i < 2; i++) {
+      const temp = (tempItems[i] != null) ? tempItems[i].temp : null;
+      if (temp == null) { continue; }
+      intervals[i] = { temp: temp, startMin: rawIntervals[i].startMin, endMin: rawIntervals[i].endMin, days: [1, 2, 3, 4, 5, 6, 7] };
+    }
+    const out = [];
+    intervals.forEach(function (iv) { if (iv) { out.push(iv); } });
+    return out;
+  }
+  function isWinterPeriod(d) { const m = d.getMonth(); return m >= 9 || m <= 2; }
+  function sollTempValidAt(d, intervals, winterBase, summerBase) {
+    const minOfDay = (d.getHours() * 60) + d.getMinutes();
+    for (let i = 0; i < intervals.length; i++) {
+      const iv = intervals[i];
+      if (iv.temp == null || iv.startMin == null || iv.endMin == null) { continue; }
+      if (minOfDay >= iv.startMin && minOfDay < iv.endMin) { return iv.temp; }
+    }
+    return isWinterPeriod(d) ? winterBase : summerBase;
+  }
+  function buildSollTempSeries(winterBase, summerBase, intervals) {
+    const now = new Date();
+    const dayStart = new Date(now);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(dayStart.getTime() + 86400000);
+    const series = [];
+    const push = function (t, v) { series.push({ x: t, y: v }); };
+    const baseT = dayStart.getTime();
+    let cur = sollTempValidAt(dayStart, intervals, winterBase, summerBase);
+    push(baseT, cur);
+    var changeTimes = [];
+    intervals.forEach(function (iv) {
+      if (iv.startMin != null) { const t = baseT + iv.startMin * 60000; if (t > baseT && t < dayEnd.getTime()) { changeTimes.push(t); } }
+      if (iv.endMin != null) { const t = baseT + iv.endMin * 60000; if (t > baseT && t < dayEnd.getTime()) { changeTimes.push(t); } }
+    });
+    changeTimes.sort(function (a, b) { return a - b; });
+    const uniq = [];
+    for (let i = 0; i < changeTimes.length; i++) { if (uniq.length === 0 || changeTimes[i] !== uniq[uniq.length - 1]) { uniq.push(changeTimes[i]); } }
+    changeTimes = uniq;
+    let lastVal = cur;
+    for (let i = 0; i < changeTimes.length; i++) {
+      const t = changeTimes[i];
+      const v = sollTempValidAt(new Date(t), intervals, winterBase, summerBase);
+      if (v !== lastVal) {
+        push(t, lastVal);
+        push(t, v);
+        lastVal = v;
+      }
+    }
+    push(dayEnd.getTime(), lastVal);
+    return series;
+  }
+  function buildSollTempChart(winterBase, summerBase, intervals) {
+    const canvas = document.getElementById("settempChart");
+    if (!canvas) { return; }
+    const ctx = canvas.getContext("2d");
+    if (setTempChart) { setTempChart.destroy(); }
+    const now = new Date();
+    const dayStart = new Date(now);
+    dayStart.setHours(0, 0, 0, 0);
+    const minTime = dayStart.getTime();
+    const maxTime = minTime + 86400000;
+    const series = buildSollTempSeries(winterBase, summerBase, intervals);
+    setTempChart = new Chart(ctx, {
+      type: "line",
+      data: { datasets: [
+        { label: "Solltemperatur", data: series, borderColor: "#5eead4", borderWidth: 2, tension: 0, pointRadius: 0, pointHoverRadius: 4, fill: false, spanGaps: false, yAxisID: "y" },
+        { label: "Aktuelle Uhrzeit", data: [ { x: now.getTime(), y: 20 }, { x: now.getTime(), y: 60 } ], borderColor: "#f87171", borderWidth: 2, tension: 0, pointRadius: 0, pointHoverRadius: 0, fill: false, spanGaps: false, yAxisID: "y" }
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, scales: { x: { type: "time", min: minTime, max: maxTime, time: { unit: "hour", displayFormats: { hour: "HH:mm" }, tooltipFormat: "HH:mm:ss" }, ticks: { color: "#9aa5ba", maxTicksLimit: 13, autoSkip: true }, grid: { color: "rgba(35,43,61,.6)" }, title: { display: true, text: "Uhrzeit (Heute 00:00 - 24:00)", color: "#9aa5ba" } }, y: { type: "linear", position: "right", min: 20, max: 60, title: { display: true, text: "Solltemperatur (C)", color: "#9aa5ba" }, ticks: { color: "#9aa5ba" }, grid: { color: "rgba(35,43,61,.6)" } } }, plugins: { legend: { labels: { color: "#9aa5ba", boxWidth: 12 } } } }
+    });
+  }
+
+    async function refresh() {
+      history = await loadHistory();
+      let setWinter = null, setSummer = null, setTempIntervals = [];
+      try {
+        const v = await fetchSetTemps();
+        setWinter = v.setWinter; setSummer = v.setSummer; setTempIntervals = v.setTempIntervals || [];
+      } catch (e) {}
+      const last = history.length ? history[history.length - 1] : null;
+      const validLast = [...history].reverse().find((p) => p && p.min != null && p.max != null) || null;
+      document.getElementById("point-count").textContent = history.length;
+      document.getElementById("last-update").textContent = last ? new Date(last.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–";
+      document.getElementById("meta-info").textContent = `${history.length} Messpunkte · ${new Date().toLocaleDateString()}`;
+      const curMin = document.getElementById("cur-min");
+      const curMax = document.getElementById("cur-max");
+      const curOut = document.getElementById("cur-outdoor");
+      const curAct = document.getElementById("cur-act");
+      const curVorlauf = document.getElementById("cur-vorlauf");
+      const curRuecklauf = document.getElementById("cur-ruecklauf");
+      if (curMin) curMin.textContent = (validLast && validLast.min != null ? validLast.min : "–");
+      if (curMax) curMax.textContent = (validLast && validLast.max != null ? validLast.max : "–");
+      if (curOut) curOut.textContent = (validLast && validLast.outdoor != null ? validLast.outdoor : "–");
+      if (curAct) curAct.textContent = (validLast && validLast.activity != null ? validLast.activity : "–");
+      if (curVorlauf) curVorlauf.textContent = (validLast && validLast.vorlauf != null ? validLast.vorlauf : "–");
+      if (curRuecklauf) curRuecklauf.textContent = (validLast && validLast.ruecklauf != null ? validLast.ruecklauf : "–");
+      const statusEl = document.getElementById("status-text");
+      if (history.length === 0) statusEl.textContent = "Keine Daten (SQLite leer)";
+      else statusEl.textContent = "Live aus SQLite · " + (last ? new Date(last.t).toLocaleTimeString() : "–");
+      buildChart();
+      buildHeatingChart();
+      buildSollTempChart(setWinter, setSummer, setTempIntervals);
+      if (chart) chart.resize();
+      if (heatingChart) heatingChart.resize();
+      if (setTempChart) setTempChart.resize();
+    }
+
+    function start() { refresh(); setInterval(refresh, REFRESH); }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+    else start();
+  </script>
+</body>
+</html>
