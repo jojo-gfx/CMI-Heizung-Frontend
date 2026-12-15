@@ -49,6 +49,14 @@
   </header>
   <main>
     <div class="container">
+      <div class="chart-controls" style="display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap;position:relative;">
+        <button id="prev-day-btn" style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg-soft);color:var(--text);cursor:pointer;font-size:.85rem;" title="Vorheriger Tag">&lt;</button>
+        <button id="calendar-btn" style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg-soft);color:var(--text);cursor:pointer;font-size:.85rem;" title="Kalender">📅</button>
+        <button id="next-day-btn" style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg-soft);color:var(--text);cursor:pointer;font-size:.85rem;" title="Nächster Tag">&gt;</button>
+        <button id="reset-view-btn" style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg-soft);color:var(--text);cursor:pointer;font-size:.85rem;">Zu aktuellen Daten</button>
+        <div id="day-popup" style="display:none;position:fixed;left:50%;transform:translateX(-50%);top:80px;z-index:1000;max-width:510px;border:1px solid var(--border);border-radius:10px;background:var(--bg-soft);padding:16px 32px 16px 16px;box-shadow:0 10px 28px rgba(0,0,0,.5);"></div>
+        <div id="day-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:900;"></div>
+      </div>
       <div class="card">
         <div class="card-header">
           <h2>Speichertemperatur (min / max) – 24 h</h2>
@@ -103,14 +111,194 @@
     let chart = null;
     let heatingChart = null;
     let setTempChart = null;
+    let selectedDayStart = null;
+
+    function currentDayStart() {
+      if (selectedDayStart != null) return selectedDayStart;
+      var last = null;
+      for (var i = history.length - 1; i >= 0; i--) {
+        if (history[i] && typeof history[i].t === "number") { last = history[i]; break; }
+      }
+      if (!last) return null;
+      var d = new Date(last.t);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    }
+
+    document.getElementById("prev-day-btn").addEventListener("click", function () {
+      var cur = currentDayStart();
+      if (cur == null || isNaN(cur)) return;
+      selectedDayStart = cur - 86400000;
+      refresh();
+    });
+    document.getElementById("next-day-btn").addEventListener("click", function () {
+      var cur = currentDayStart();
+      if (cur == null || isNaN(cur)) return;
+      selectedDayStart = cur + 86400000;
+      refresh();
+    });
+    document.getElementById("reset-view-btn").addEventListener("click", function () {
+      selectedDayStart = null;
+      refresh();
+    });
+
+    function dayStartSet() {
+      var set = {};
+      history.forEach(function (p) {
+        if (!p || typeof p.t !== "number") return;
+        var d = new Date(p.t);
+        set[new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()] = true;
+      });
+      return set;
+    }
+
+    var calYear = null;
+    var calMonth = null;
+
+    function renderDayCalendar() {
+      var popup = document.getElementById("day-popup");
+      if (!popup) return;
+      var set = dayStartSet();
+      if (calYear == null || calMonth == null) {
+        var last = null;
+        for (var i = history.length - 1; i >= 0; i--) {
+          if (history[i] && typeof history[i].t === "number") { last = history[i]; break; }
+        }
+        if (!last) return;
+        var d0 = new Date(last.t);
+        calYear = d0.getFullYear();
+        calMonth = d0.getMonth();
+      }
+      popup.innerHTML = "";
+      var head = document.createElement("div");
+      head.style.display = "flex";
+      head.style.gap = "4px";
+      head.style.alignItems = "center";
+      head.style.marginBottom = "4px";
+      var prevM = document.createElement("button");
+      prevM.textContent = "\u2039";
+      prevM.title = "Vorheriger Monat";
+      prevM.style.padding = "4px 8px";
+      prevM.style.borderRadius = "6px";
+      prevM.style.border = "1px solid var(--border)";
+      prevM.style.background = "var(--bg-soft)";
+      prevM.style.color = "var(--text)";
+      prevM.style.cursor = "pointer";
+      prevM.style.width = "28px";
+      prevM.onclick = function () {
+        calMonth = calMonth - 1;
+        if (calMonth < 0) { calMonth = 11; calYear = calYear - 1; }
+        renderDayCalendar();
+      };
+      var nextM = document.createElement("button");
+      nextM.textContent = "\u203a";
+      nextM.title = "Nächster Monat";
+      nextM.style.padding = "4px 8px";
+      nextM.style.borderRadius = "6px";
+      nextM.style.border = "1px solid var(--border)";
+      nextM.style.background = "var(--bg-soft)";
+      nextM.style.color = "var(--text)";
+      nextM.style.cursor = "pointer";
+      nextM.style.width = "28px";
+      nextM.onclick = function () {
+        calMonth = calMonth + 1;
+        if (calMonth > 11) { calMonth = 0; calYear = calYear + 1; }
+        renderDayCalendar();
+      };
+      var title = document.createElement("span");
+      title.textContent = new Date(calYear, calMonth, 1).toLocaleString("default", { month: "long", year: "numeric" });
+      title.style.width = "140px";
+      var yrSel = document.createElement("select");
+      yrSel.style.padding = "2px 4px";
+      yrSel.style.borderRadius = "6px";
+      yrSel.style.border = "1px solid var(--border)";
+      yrSel.style.background = "var(--bg-soft)";
+      yrSel.style.color = "var(--text)";
+      yrSel.style.width = "64px";
+      var years = {};
+      Object.keys(set).forEach(function (k) {
+        var t0 = new Date(Number(k));
+        years[t0.getFullYear()] = true;
+      });
+      Object.keys(years).sort().forEach(function (y) {
+        var o = document.createElement("option");
+        o.value = y;
+        o.textContent = y;
+        if (Number(y) === calYear) o.selected = true;
+        yrSel.appendChild(o);
+      });
+      yrSel.onchange = function () {
+        calYear = Number(yrSel.value);
+        renderDayCalendar();
+      };
+      head.appendChild(prevM);
+      head.appendChild(title);
+      head.appendChild(nextM);
+      head.appendChild(yrSel);
+      popup.appendChild(head);
+      var grid = document.createElement("div");
+      grid.style.display = "grid";
+      grid.style.gridTemplateColumns = "repeat(7, 56px)";
+      grid.style.gap = "2px";
+      grid.style.margin = "0 0 6px 0";
+      var first = new Date(calYear, calMonth, 1);
+      var startDow = (first.getDay() + 6) % 7;
+      var days = new Date(calYear, calMonth + 1, 0).getDate();
+      for (var w = 0; w < 6; w++) {
+        for (var c = 0; c < 7; c++) {
+          var dayNum = w * 7 + c - startDow + 1;
+          if (dayNum < 1 || dayNum > days) {
+            continue;
+          }
+          var start = new Date(calYear, calMonth, dayNum).getTime();
+          var b = document.createElement("button");
+          b.textContent = String(dayNum);
+          b.style.width = "64px";
+          b.style.height = "56px";
+          b.style.border = "1px solid var(--border)";
+          b.style.borderRadius = "8px";
+          b.style.background = "transparent";
+          b.style.color = "var(--text)";
+          b.style.position = "relative";
+          if (set[start]) {
+            var corner = document.createElement("div");
+            corner.style.position = "absolute";
+            corner.style.width = "8px";
+            corner.style.height = "8px";
+            corner.style.background = "#16a34a";
+            corner.style.clipPath = "polygon(100% 0%, 100% 100%, 0% 100%)";
+            corner.style.right = "4px";
+            corner.style.bottom = "4px";
+            b.appendChild(corner);
+          }
+          (function (st) {
+            b.onclick = function () {
+              selectedDayStart = st;
+              refresh();
+              popup.style.display = "none";
+              var ov = document.getElementById("day-overlay");
+              if (ov) ov.style.display = "none";
+            };
+          })(start);
+          grid.appendChild(b);
+        }
+      }
+      popup.appendChild(grid);
+    }
+
+    document.getElementById("calendar-btn").addEventListener("click", function () {
+      var cal = document.getElementById("day-popup");
+      if (!cal) return;
+      cal.style.display = (cal.style.display === "none") ? "block" : "none";
+      var ov = document.getElementById("day-overlay");
+      if (ov) ov.style.display = (ov.style.display === "none") ? "block" : "none";
+    });
 
     function loadHistory() {
       return fetch(LOAD_HISTORY_URL, { cache: "no-store" })
         .then((r) => r.ok ? r.json() : [])
         .then((arr) => {
           if (!Array.isArray(arr)) return [];
-          const cutoff = Date.now() - MAX_AGE;
-          return arr.filter((p) => p && typeof p.t === "number" && p.t >= cutoff);
+          return arr.filter((p) => p && typeof p.t === "number");
         })
         .catch(() => []);
     }
@@ -231,7 +419,7 @@
     const ctx = document.getElementById("tempChart").getContext("2d");
     if (chart) chart.destroy();
     const now = Date.now();
-    const minTime = now - MAX_AGE;
+    const minTime = (selectedDayStart != null) ? selectedDayStart : (now - MAX_AGE);
     chart = new Chart(ctx, {
       type: "line",
       data: {
@@ -247,7 +435,7 @@
         responsive: true, maintainAspectRatio: false,
         interaction: { mode: "index", intersect: false },
         scales: {
-          x: { type: "time", min: minTime, max: now, time: { unit: "hour", displayFormats: { hour: "HH:mm" }, tooltipFormat: "HH:mm:ss" }, ticks: { color: "#9aa5ba", maxTicksLimit: 13, autoSkip: true }, grid: { color: "rgba(35,43,61,.6)" }, title: { display: true, text: "Uhrzeit (letzte 24 h)", color: "#9aa5ba" } },
+          x: { type: "time", min: minTime, max: (selectedDayStart != null) ? (selectedDayStart + 86400000) : now, time: { unit: "hour", displayFormats: { hour: "HH:mm" }, tooltipFormat: "HH:mm:ss" }, ticks: { color: "#9aa5ba", maxTicksLimit: 13, autoSkip: true }, grid: { color: "rgba(35,43,61,.6)" }, title: { display: true, text: "Uhrzeit", color: "#9aa5ba" } },
           y: { type: "linear", position: "left", min: 0, max: 100, title: { display: true, text: "Aktivität (%)", color: "#f87171" }, ticks: { color: "#f87171", stepSize: 20 }, grid: { color: "rgba(35,43,61,.6)" } },
           y1: { type: "linear", position: "right", title: { display: true, text: "Kesseltemperatur (°C)", color: "#9aa5ba" }, ticks: { color: "#9aa5ba" }, grid: { drawOnChartArea: false }, min: 20, max: 60 },
           y2: { type: "linear", position: "right", min: -20, max: 50, display: true, ticks: { display: false }, title: { display: false }, grid: { drawOnChartArea: false } }
@@ -424,6 +612,13 @@
 
     async function refresh() {
       history = await loadHistory();
+      renderDayCalendar();
+
+      if (selectedDayStart != null) {
+        var selStart = selectedDayStart;
+        var selEnd = selStart + 86400000;
+        history = history.filter(function (p) { return p && p.t >= selStart && p.t < selEnd; });
+      }
       let setWinter = null, setSummer = null, setTempIntervals = [];
       try {
         const v = await fetchSetTemps();
@@ -457,7 +652,13 @@
       if (setTempChart) setTempChart.resize();
     }
 
-    function start() { refresh(); setInterval(refresh, REFRESH); }
+    function start() {
+      refresh();
+      setInterval(function () {
+        if (selectedDayStart != null) return;
+        refresh();
+      }, REFRESH);
+    }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
     else start();
   </script>

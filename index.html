@@ -68,7 +68,7 @@
     <div class="step-body">
       <b>Alternativ: Lesezeichen (Bookmarklet)</b>
       <p>Nur falls Tampermonkey nicht möglich. Lesezeichen anlegen mit dieser URL:</p>
-      <code id="bm">javascript:(function(){var s=document.createElement('script');s.src='http://localhost:8080/heizung-ki-beam/config.js';document.head.appendChild(s);var s2=document.createElement('script');s2.src='http://localhost:8080/heizung-ki-beam/bookmarklet.js';document.head.appendChild(s2);})();</code>
+      <code id="bm">javascript:(function(){var s=document.createElement('script');s.src='config.js';document.head.appendChild(s);var s2=document.createElement('script');s2.src='bookmarklet.js';document.head.appendChild(s2);})();</code>
       <div>
         <button class="btn" onclick="copyBm()">📋 Code kopieren</button>
       </div>

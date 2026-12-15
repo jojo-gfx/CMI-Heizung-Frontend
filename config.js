@@ -22,8 +22,8 @@ const ENERGY_GEHALT_DIVISOR = 4; // Energiegehalt: y = maxV + ((minV - 20) / ENE
 const SMOOTH_STORAGE_TEMPS = false; // Glättung der Speichertemperaturen (true = Ausreiter interpolieren, false = Glättung aus)
 
 // SQLite-Persistenz (Speichern/Laden des Verlaufs)
-const SAVE_HISTORY_URL = "http://localhost:8080/heizung-ki-beam/save-history.php";
-const LOAD_HISTORY_URL = "http://localhost:8080/heizung-ki-beam/load-history.php";
+const SAVE_HISTORY_URL = "save-history.php";
+const LOAD_HISTORY_URL = "load-history.php";
 
 // IDs der Einzelwerte in den CGI-Ausgaben
 // (2.cgi: max=pos0, min=pos1, outdoor=pos2, activity=pos10; 4.cgi: vorlauf=pos0, ruecklauf=pos8; 12.cgi: setWinter=pos3, setSummer=pos4)
