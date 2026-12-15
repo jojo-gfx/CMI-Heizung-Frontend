@@ -183,7 +183,7 @@
       const p = sorted[i];
       const minV = (p && p.min != null) ? p.min : null;
       const maxV = (p && p.max != null) ? p.max : null;
-      const y = (minV != null && maxV != null) ? (maxV + ((minV - 20) / 4)) : null;
+      const y = (minV != null && maxV != null) ? (maxV + ((minV - 20) / ENERGY_GEHALT_DIVISOR)) : null;
       result.push({ x: p.t, y: y });
       if (i < sorted.length - 1) {
         const next = sorted[i + 1];

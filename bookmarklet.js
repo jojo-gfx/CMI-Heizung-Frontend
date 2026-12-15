@@ -423,7 +423,7 @@
       const p = sorted[i];
       const minV = (p && p.min != null) ? p.min : null;
       const maxV = (p && p.max != null) ? p.max : null;
-      const y = (minV != null && maxV != null) ? (maxV + ((minV - 20) / 4)) : null;
+      const y = (minV != null && maxV != null) ? (maxV + ((minV - 20) / ENERGY_GEHALT_DIVISOR)) : null;
       result.push({ x: p.t, y: y });
       if (i < sorted.length - 1) {
         const next = sorted[i + 1];
@@ -756,7 +756,7 @@
       history.push({ t: now, min, max, outdoor, activity, vorlauf, ruecklauf });
     }
     const c = Date.now() - MAX_AGE; history = history.filter(p => p.t >= c);
-    history = smoothStorageTemps(history);
+    if (SMOOTH_STORAGE_TEMPS) { history = smoothStorageTemps(history); }
     saveHist(history);
     buildChart();
     buildHeatingChart();
